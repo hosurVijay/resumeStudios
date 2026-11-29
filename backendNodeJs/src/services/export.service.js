@@ -108,6 +108,7 @@ export const generateAtsHtml = ({
                     ${p.period ? `<span style="font-size: 9pt; color: #64748b;">${p.period}</span>` : ""}
                   </div>
                   ${p.techStack ? `<div style="font-size: 9pt; color: #475569; font-style: italic; margin-bottom: 4px;">Tech Stack: ${p.techStack}</div>` : ""}
+                  ${Array.isArray(p.links) && p.links.length > 0 ? `<div style="font-size: 8.5pt; margin-bottom: 4px;">${p.links.map((link) => `<a href="${link}" style="color: #2563eb; text-decoration: underline; margin-right: 12px;">${link}</a>`).join("")}</div>` : ""}
                   <ul style="margin: 4px 0 6px 18px; padding: 0; font-size: 9.5pt; color: #1e293b;">
                     ${bullets}
                   </ul>
@@ -210,6 +211,7 @@ export const generateAtsHtml = ({
             <span style="font-weight: 700; font-size: 10.5pt; color: #0f172a;">${p.name || "Project"}${p.role ? ` — <span style="font-weight: 600; color: #475569;">${p.role}</span>` : ""}</span>
           </div>
           ${p.techStack ? `<div style="font-size: 9pt; color: #475569; font-style: italic; margin-bottom: 4px;">Tech Stack: ${p.techStack}</div>` : ""}
+          ${Array.isArray(p.links) && p.links.length > 0 ? `<div style="font-size: 8.5pt; margin-bottom: 4px;">${p.links.map((link) => `<a href="${link}" style="color: #2563eb; text-decoration: underline; margin-right: 12px;">${link}</a>`).join("")}</div>` : ""}
           <ul style="margin: 4px 0 6px 18px; padding: 0; font-size: 9.5pt; color: #1e293b;">
             ${bullets}
           </ul>
@@ -777,7 +779,11 @@ export const generateAtsPdf = ({
 
       // Header - Name
       doc.font("Helvetica-Bold").fontSize(18).fillColor("#0f172a").text(safeName, { align: "center" });
-      doc.moveDown(0.3);
+      if (targetRole && targetRole.trim()) {
+        doc.moveDown(0.15);
+        doc.font("Helvetica-Bold").fontSize(10).fillColor("#334155").text(targetRole.trim(), { align: "center" });
+      }
+      doc.moveDown(0.25);
 
       // Contact info
       const contactParts = [];
@@ -847,13 +853,17 @@ export const generateAtsPdf = ({
             (sec.projects || []).forEach((p) => {
               doc.font("Helvetica-Bold").fontSize(10).fillColor("#0f172a").text(p.name, { continued: !!p.role });
               if (p.role) {
-                doc.font("Helvetica").fontSize(9.5).fillColor("#64748b").text(` — ${p.role}`);
+                doc.font("Helvetica").fontSize(9.5).fillColor("#475569").text(` — ${p.role}`);
               }
               if (p.period) {
                 doc.font("Helvetica").fontSize(8.5).fillColor("#64748b").text(` [${p.period}]`);
               }
               if (p.techStack) {
-                doc.font("Helvetica-Oblique").fontSize(8.5).fillColor("#475569").text(`Tech Stack: ${p.techStack}`);
+                const stackText = p.techStack.toLowerCase().startsWith("tech stack") ? p.techStack : `Tech Stack: ${p.techStack}`;
+                doc.font("Helvetica-Oblique").fontSize(8.5).fillColor("#475569").text(stackText);
+              }
+              if (Array.isArray(p.links) && p.links.length > 0) {
+                doc.font("Helvetica").fontSize(8.5).fillColor("#0284c7").text(p.links.join("  •  "));
               }
               doc.moveDown(0.15);
               (p.bullets || []).filter(Boolean).forEach((b) => {

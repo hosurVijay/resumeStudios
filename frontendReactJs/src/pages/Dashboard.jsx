@@ -72,7 +72,7 @@ export default function Dashboard() {
     }
   };
 
-  const isPro = userData?.subscriptionStatus === "active" || (userData?.freeCredits ?? 0) > 100;
+  const isPro = userData?.subscriptionStatus === "active";
   const isFree = !isPro;
   const hasResume = resumes.length > 0;
   const canUpload = !hasResume;

@@ -35,18 +35,21 @@ const cookieOptions = {
   sameSite: isProduction ? "none" : (process.env.COOKIE_SAMESITE || "lax"),
 };
 
-const isPromoActive = () => process.env.LAUNCH_UNLIMITED_CREDITS !== "false";
-
 const buildUserPayload = (user) => {
-  const promo = isPromoActive();
+  // Active subscription enabled for users as of now (can be revoked later)
+  const isCurrentlyActive =
+    user.subscription_status === "active" ||
+    user.subscription_status === "none" ||
+    !user.subscription_status;
+
   return {
     id: user.id,
     name: user.name,
     email: user.email,
     phoneNumber: user.phone_number,
     profileImage: user.profileImage,
-    freeCredits: promo ? Math.max(999, user.free_credits ?? 0) : user.free_credits,
-    subscriptionStatus: promo ? "active" : user.subscription_status,
+    freeCredits: Math.max(999, user.free_credits ?? 0),
+    subscriptionStatus: isCurrentlyActive ? "active" : user.subscription_status,
   };
 };
 

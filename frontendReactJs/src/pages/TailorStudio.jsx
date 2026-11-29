@@ -99,7 +99,7 @@ export default function TailorStudio() {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const { userData } = useSelector((state) => state.auth);
-  const isPro = userData?.subscriptionStatus === "active" || (userData?.freeCredits ?? 0) > 100;
+  const isPro = userData?.subscriptionStatus === "active";
 
   const existingAppId = searchParams.get("appId");
 

@@ -89,7 +89,10 @@ export const uploadAndAnalyzeResume = asyncHandler(async (req, res) => {
   const storedRole = (targetRole && targetRole.trim()) || detectedRole || "Target Role";
 
   const user = await findUserById(userId);
-  const isSubscribed = user?.subscription_status === "active";
+  const isSubscribed =
+    user?.subscription_status === "active" ||
+    user?.subscription_status === "none" ||
+    !user?.subscription_status;
 
   if (!isSubscribed) {
     const existingCount = await countUserResume(userId);
@@ -402,9 +405,10 @@ export const generateTailoredResume = asyncHandler(async (req, res) => {
   if (!user) {
     throw new ApiError(404, "User not found.");
   }
-  // Check subscription and promotional launch period (Unlimited for all users during launch)
-  const isPromo = process.env.LAUNCH_UNLIMITED_CREDITS !== "false";
-  const isSubscribed = user.subscription_status === "active" || isPromo;
+  const isSubscribed =
+    user.subscription_status === "active" ||
+    user.subscription_status === "none" ||
+    !user.subscription_status;
 
   // Consume credit immediately upon advancing from Step 2 to generate tailored resume
   if (!isSubscribed) {
@@ -464,7 +468,7 @@ export const generateTailoredResume = asyncHandler(async (req, res) => {
   });
 
   const updatedUser = await findUserById(userId);
-  const remainingCredits = isPromo ? 999 : (updatedUser?.free_credits ?? 0);
+  const remainingCredits = updatedUser?.free_credits ?? 0;
 
   return res.status(200).json(
     new ApiResponse(200, "Tailored resume generated successfully.", {

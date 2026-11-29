@@ -1,5 +1,8 @@
 import { scoringEngine } from "./scoring/index.js";
 
+const UNIVERSAL_BULLET_REGEX = /^(?:[•\-*▪▫◦●○◆◇►▸✓✔–—\u2022\u2023\u25E6\u2043\u2219]|\d+\.\s+)/;
+const CLEAN_BULLET_PREFIX_REGEX = /^(?:[•\-*▪▫◦●○◆◇►▸✓✔–—\u2022\u2023\u25E6\u2043\u2219\s]+\s*|\d+\.\s*)/;
+
 /**
  * Universally parses ANY resume text into structured sections.
  * STRICT TRUTH-PRESERVATION: Extracts the exact sections, original titles, and structure
@@ -122,6 +125,15 @@ export const parseOriginalResumeSections = (rawResumeText = "", defaultName = ""
 
     const matchedKnown = KNOWN_SECTIONS_MAP.find((k) => k.regex.test(line));
 
+    // A major known section (Experience, Education, Projects, Toolkit, Summary, etc.) is ALWAYS a real top-level section
+    const isMajorKnownSection = Boolean(matchedKnown && matchedKnown.type !== "languages");
+
+    // If we are already inside Technical Skills (toolkit), subcategories like "Languages:", "Frontend:", "Core CS:" are NOT new top-level sections
+    const isSubSkillInToolkit = !isMajorKnownSection && curSection?.type === "toolkit" && (
+      /^(?:languages?|programming\s+languages?|backend|frontend|databases?|ml\s*\/\s*cv|core\s*cs|tools|developer\s+tools|frameworks|libraries|cloud|devops)\s*:?$/i.test(line) ||
+      (matchedKnown && matchedKnown.type === "languages")
+    );
+
     // Guard against year/date snippets being mistaken for section headers (e.g. "2025)", "2023 - 2027")
     const isDateSnippet =
       /^(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|\d{4})[)\s–—\-]*$/i.test(line) ||
@@ -135,21 +147,24 @@ export const parseOriginalResumeSections = (rawResumeText = "", defaultName = ""
 
     const hasLetters = /[a-zA-Z]{3,}/.test(line);
 
+    // Section headers never contain commas (lists of skills/acronyms like "DSA, OOP, DBMS, CN" have commas)
     const isStandaloneHeader =
+      !isSubSkillInToolkit &&
       !isDateSnippet &&
       !isCompanyOrInstitution &&
+      !line.includes(",") &&
       hasLetters &&
       line.length >= 3 &&
       line.length <= 40 &&
       !/[.,;]$/.test(line) &&
-      !/^[•\-*]|\d+\.\s+/.test(line) &&
+      !UNIVERSAL_BULLET_REGEX.test(line) &&
       (
         matchedKnown ||
-        (line === line.toUpperCase() && !line.includes("@") && !line.includes("http")) ||
-        (/^[A-Z][a-zA-Z\s&/'-]{2,35}$/.test(line) && /\b(?:experience|history|background|summary|profile|skills|toolkit|expertise|competencies|projects|education|certifications|awards|honors|publications|patents|contributions|activities|involvement|languages|interests|affiliations|references|coursework)\b/i.test(line))
+        (line === line.toUpperCase() && !line.includes("@") && !line.includes("http") && !line.includes("/") && !line.includes("(")) ||
+        (/^[A-Z][a-zA-Z\s&/'-]{2,35}$/.test(line) && /\b(?:experience|history|background|summary|profile|skills|toolkit|expertise|competencies|projects|education|certifications|awards|honors|publications|patents|contributions|activities|involvement|interests|affiliations|references|coursework)\b/i.test(line))
       );
 
-    if (matchedKnown || isStandaloneHeader) {
+    if (isMajorKnownSection || (!isSubSkillInToolkit && isStandaloneHeader)) {
       if (curSection && curSection.lines.length > 0) {
         rawSections.push(curSection);
       }
@@ -180,6 +195,15 @@ export const parseOriginalResumeSections = (rawResumeText = "", defaultName = ""
     }
   }
 
+  // Universal Fallback: If no explicit headers were detected, encapsulate all content safely as experience so zero candidate data is lost
+  if (rawSections.length === 0 && lines.length > 0) {
+    rawSections.push({
+      title: "Experience & Background",
+      type: "experience",
+      lines: lines,
+    });
+  }
+
   // Parse structured details for each authentic section
   let summaryText = "";
   let toolkitSkills = null;
@@ -200,9 +224,9 @@ export const parseOriginalResumeSections = (rawResumeText = "", defaultName = ""
       const bullets = [];
       let cur = "";
       sec.lines.forEach((l) => {
-        if (/^[•\-*]|\d+\.\s+/.test(l)) {
+        if (UNIVERSAL_BULLET_REGEX.test(l)) {
           if (cur) bullets.push(cur);
-          cur = l.replace(/^[•\-*]\s*|\d+\.\s*/, "").trim();
+          cur = l.replace(CLEAN_BULLET_PREFIX_REGEX, "").trim();
         } else if (cur) {
           cur += " " + l;
         } else {
@@ -247,9 +271,9 @@ export const parseOriginalResumeSections = (rawResumeText = "", defaultName = ""
         }
 
         const isKnownCat = KNOWN_CAT_REGEX.test(l);
-        const isShortHeader = l.length <= 25 && !l.includes(",") && i + 1 < sec.lines.length && (sec.lines[i + 1].includes(",") || sec.lines[i + 1].length > 15);
+        const isHeaderEndingColon = l.endsWith(":");
 
-        if (isKnownCat || isShortHeader) {
+        if (isKnownCat || isHeaderEndingColon) {
           currentCategory = l.replace(/:$/, "").trim();
           if (!categories[currentCategory]) {
             categories[currentCategory] = [];
@@ -277,38 +301,138 @@ export const parseOriginalResumeSections = (rawResumeText = "", defaultName = ""
       const projects = [];
       let curProj = null;
 
-      sec.lines.forEach((l) => {
-        const isBullet = /^[•\-*]|\d+\.\s+/.test(l);
-        const hasDate = /(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|\d{4})\b.*(?:\d{4}|present)/i.test(l);
-        const isPlatformSubtitle =
-          curProj && !hasDate && !isBullet &&
-          (l.includes("Platforms") || l.includes("years)") || l.includes("Banking") || curProj.bullets.length === 0);
+      const DATE_RANGE_REGEX = /(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s*['’]?\d{2,4}|['’]?\d{4})\s*[-–—to]+\s*(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s*['’]?\d{2,4}|['’]?\d{2,4}|present|current)/i;
+      const isBulletLine = (l) => UNIVERSAL_BULLET_REGEX.test(l);
+      const isUrlLine = (l) => /^https?:\/\//i.test(l.trim());
+      const isTechStackLine = (l) => /^(?:tech\s+stack|technologies|tools\s+used)\s*[:\-]\s*/i.test(l.trim());
+      const isLabelOnly = (l) => /^(?:responsibilities|key\s+responsibilities|duties|deliverables|projects|work\s+summary)\s*:?$/i.test(l.trim());
 
-        if (isPlatformSubtitle) {
-          curProj.role = curProj.role ? `${curProj.role} • ${l}` : l;
-        } else if (!isBullet && (l.includes("|") || hasDate || (l.length < 60 && !/[.,;]$/.test(l) && curProj === null))) {
-          if (curProj) projects.push(curProj);
-          const parts = l.split("|").map((s) => s.trim());
-          const pName = parts[0] || "Experience";
-          let role = parts.slice(1).join(" | ");
-          let period = "";
-          if (hasDate) {
-            const dateMatch = l.match(/(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{4}|\d{4})\s*[-–—to]+\s*(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{4}|\d{4}|present)/i);
-            if (dateMatch) {
-              period = dateMatch[0];
-              role = role.replace(dateMatch[0], "").trim().replace(/[-|]\s*$/, "").trim();
-            }
+      for (let i = 0; i < sec.lines.length; i++) {
+        const rawLine = sec.lines[i].trim();
+        if (!rawLine) continue;
+
+        if (isUrlLine(rawLine)) {
+          if (curProj) {
+            if (!curProj.links) curProj.links = [];
+            curProj.links.push(rawLine);
           }
-          curProj = { name: pName, role, period, techStack: "", bullets: [] };
-        } else if (isBullet && curProj) {
-          curProj.bullets.push(l.replace(/^[•\-*]\s*|\d+\.\s*/, "").trim());
-        } else if (curProj && curProj.bullets.length > 0) {
-          curProj.bullets[curProj.bullets.length - 1] += " " + l;
-        } else if (curProj) {
-          if (!curProj.role) curProj.role = l;
-          else curProj.role += " • " + l;
+          continue;
         }
-      });
+
+        if (isLabelOnly(rawLine)) {
+          continue;
+        }
+
+        if (curProj && isTechStackLine(rawLine)) {
+          curProj.techStack = rawLine.replace(/^(?:tech\s+stack|technologies|tools\s+used)\s*[:\-]\s*/i, "").trim();
+          continue;
+        }
+
+        if (isBulletLine(rawLine)) {
+          const cleanBullet = rawLine.replace(CLEAN_BULLET_PREFIX_REGEX, "").trim();
+          if (!curProj) {
+            curProj = { name: "Experience", role: "", period: "", techStack: "", links: [], bullets: [cleanBullet] };
+          } else {
+            curProj.bullets.push(cleanBullet);
+          }
+          continue;
+        }
+
+        // Non-bullet, non-URL line
+        if (curProj && curProj.bullets.length > 0) {
+          const prevBullet = curProj.bullets[curProj.bullets.length - 1];
+          const prevWasUrl = i > 0 && isUrlLine(sec.lines[i - 1].trim());
+          const prevEndedHyphen = /[-–—]\s*$/.test(prevBullet);
+          const prevEndedComma = /[,;]\s*$/.test(prevBullet);
+          const startsLower = /^[a-z]/.test(rawLine);
+
+          const hasDate = DATE_RANGE_REGEX.test(rawLine);
+          const hasPipe = rawLine.includes("|");
+          const hasColon = rawLine.includes(":") && (rawLine.includes(",") || rawLine.length < 80);
+
+          const isNewHeader = !startsLower && !prevEndedHyphen && !prevEndedComma && (
+            prevWasUrl || hasDate || hasPipe || hasColon
+          );
+
+          if (!isNewHeader) {
+            if (prevEndedHyphen) {
+              curProj.bullets[curProj.bullets.length - 1] = prevBullet.replace(/[-–—]\s*$/, "") + rawLine;
+            } else {
+              curProj.bullets[curProj.bullets.length - 1] = prevBullet + " " + rawLine;
+            }
+            continue;
+          }
+        }
+
+        // Complete current project when a new project header is reached
+        if (curProj && curProj.bullets.length > 0) {
+          projects.push(curProj);
+          curProj = null;
+        }
+
+        let l = rawLine;
+        let period = "";
+        const dateMatch = l.match(DATE_RANGE_REGEX);
+        if (dateMatch) {
+          period = dateMatch[0];
+          l = l.replace(dateMatch[0], "").trim().replace(/[-|]\s*$/, "").trim();
+        }
+
+        // If curProj exists with no bullets yet, this line might be a role or tech stack subline:
+        if (curProj && curProj.bullets.length === 0) {
+          if (l.includes("|")) {
+            curProj.role = curProj.role ? curProj.role + " | " + l : l;
+            continue;
+          }
+          if (/^domain\s*[:\-]/i.test(l)) {
+            curProj.role = curProj.role ? curProj.role + " • " + l : l;
+            continue;
+          }
+          if (isTechStackLine(l)) {
+            curProj.techStack = l.replace(/^(?:tech\s+stack|technologies|tools\s+used)\s*[:\-]\s*/i, "").trim();
+            continue;
+          }
+          if (!curProj.role) {
+            curProj.role = l;
+          } else {
+            curProj.role = l + " | " + curProj.role;
+          }
+          continue;
+        }
+
+        let pName = l;
+        let role = "";
+        let techStack = "";
+
+        if (l.includes(":")) {
+          const cIdx = l.indexOf(":");
+          const beforeColon = l.slice(0, cIdx).trim();
+          const afterColon = l.slice(cIdx + 1).trim();
+
+          if (afterColon.includes(",")) {
+            const firstComma = afterColon.indexOf(",");
+            const part1 = afterColon.slice(0, firstComma).trim();
+            const rest = afterColon.slice(firstComma + 1).trim();
+            pName = beforeColon + ": " + part1;
+            techStack = rest;
+          } else {
+            pName = beforeColon;
+            role = afterColon;
+          }
+        } else if (l.includes("|")) {
+          const parts = l.split("|").map((s) => s.trim());
+          pName = parts[0] || "Company";
+          role = parts.slice(1).join(" | ");
+        } else if (l.includes(",")) {
+          const firstComma = l.indexOf(",");
+          pName = l.slice(0, firstComma).trim();
+          techStack = l.slice(firstComma + 1).trim();
+        }
+
+        pName = pName.replace(/[,;]+$/, "").trim();
+        curProj = { name: pName, role, period, techStack, links: [], bullets: [] };
+      }
+
       if (curProj) projects.push(curProj);
       experienceProjects = [...experienceProjects, ...projects];
       return { ...sec, projects, rawContent };
@@ -880,7 +1004,9 @@ export const tailorResumeWithEvidence = async ({
       return {
         name: p?.name || "Project",
         role: p?.role || "",
+        period: p?.period || "",
         techStack: p?.techStack || "",
+        links: Array.isArray(p?.links) ? p.links : [],
         bullets: Array.isArray(p?.bullets)
           ? p.bullets.filter((b) => b !== null && b !== undefined).map(String)
           : p?.bullet
@@ -956,20 +1082,6 @@ export const tailorResumeWithEvidence = async ({
         // 1. Edit work done (bullets) within this existing company/project
         if (!Array.isArray(matchedProj.bullets)) matchedProj.bullets = [];
         matchedProj.bullets.push(bullet);
-
-        // 2. Edit skills used (techStack) within this existing company/project ONLY
-        // STRICT RULE: Only add concise technology keywords (e.g. Redis, Git), NEVER full sentences or work descriptions!
-        if (cleanTech && cleanTech.length >= 2 && !isWorkSentence(cleanTech)) {
-          const currentTechs = (matchedProj.techStack || "")
-            .split(/[,•|;]\s*/)
-            .map((t) => t.trim())
-            .filter(Boolean);
-          const techLower = cleanTech.toLowerCase();
-          if (!currentTechs.some((t) => t.toLowerCase() === techLower)) {
-            currentTechs.push(cleanTech);
-            matchedProj.techStack = currentTechs.join(", ");
-          }
-        }
       }
     });
   }

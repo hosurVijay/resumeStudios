@@ -276,20 +276,20 @@ export default function Profile() {
             </span>
             <div className="flex items-center gap-2">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                {userData?.subscriptionStatus === "active" || (userData?.freeCredits ?? 0) > 100
-                  ? "Pro Plan (Launch Special)"
+                {userData?.subscriptionStatus === "active"
+                  ? "Pro Plan"
                   : "Starter Free Plan"}
               </h3>
               <span className="text-xs px-2 py-0.5 rounded-full font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-[#0F4C3A] dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                {userData?.subscriptionStatus === "active" || (userData?.freeCredits ?? 0) > 100
+                {userData?.freeCredits > 100
                   ? "Unlimited Credits"
-                  : `${userData?.freeCredits ?? 3} Credits Remaining`}
+                  : `${userData?.freeCredits ?? 0} Credits Remaining`}
               </span>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md">
-              {userData?.subscriptionStatus === "active" || (userData?.freeCredits ?? 0) > 100
-                ? "Special promotional launch period: enjoy unlimited truth-preserving resume adaptations and ATS performance."
-                : "Free plans include 3 full ATS resume tailoring updates with deterministic scoring."}
+              {userData?.subscriptionStatus === "active"
+                ? "Active Pro subscription: enjoy unlimited truth-preserving resume adaptations and priority features."
+                : "Free plan with generous tailoring credits for your job applications."}
             </p>
           </div>
 

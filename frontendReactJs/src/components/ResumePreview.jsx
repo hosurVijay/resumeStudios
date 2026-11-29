@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import {
   Download,
   FileText,
@@ -13,7 +13,6 @@ import {
   GraduationCap,
   Award,
   FolderGit2,
-  Printer,
   Sparkles,
   EyeOff,
   Columns,
@@ -426,8 +425,19 @@ function ResumeCard({
                         </div>
                         {proj?.techStack && (
                           <p className="text-[10px] text-slate-500 dark:text-slate-400 italic">
-                            Tech Stack: {isTailored ? highlightText(proj.techStack, highlightTerms, showHighlights) : proj.techStack}
+                            {proj.techStack.toLowerCase().startsWith("tech stack") ? "" : "Tech Stack: "}
+                            {isTailored ? highlightText(proj.techStack, highlightTerms, showHighlights) : proj.techStack}
                           </p>
+                        )}
+                        {Array.isArray(proj?.links) && proj.links.length > 0 && (
+                          <div className="flex flex-wrap gap-2 text-[10px] text-blue-600 dark:text-blue-400">
+                            {proj.links.map((link, lIdx) => (
+                              <a key={lIdx} href={link} target="_blank" rel="noopener noreferrer" className="hover:underline flex items-center gap-0.5">
+                                <span>{link}</span>
+                                <ExternalLink className="w-2.5 h-2.5" />
+                              </a>
+                            ))}
+                          </div>
                         )}
                         <ul className="space-y-1.5 pl-1">
                           {(proj?.bullets || []).filter(Boolean).map((b, bIdx) => {
@@ -709,8 +719,19 @@ function ResumeCard({
                       </div>
                       {proj?.techStack && (
                         <p className="text-[10px] text-slate-500 dark:text-slate-400 italic">
-                          Tech Stack: {isTailored ? highlightText(proj.techStack, highlightTerms, showHighlights) : proj.techStack}
+                          {proj.techStack.toLowerCase().startsWith("tech stack") ? "" : "Tech Stack: "}
+                          {isTailored ? highlightText(proj.techStack, highlightTerms, showHighlights) : proj.techStack}
                         </p>
+                      )}
+                      {Array.isArray(proj?.links) && proj.links.length > 0 && (
+                        <div className="flex flex-wrap gap-2 text-[10px] text-blue-600 dark:text-blue-400">
+                          {proj.links.map((link, lIdx) => (
+                            <a key={lIdx} href={link} target="_blank" rel="noopener noreferrer" className="hover:underline flex items-center gap-0.5">
+                              <span>{link}</span>
+                              <ExternalLink className="w-2.5 h-2.5" />
+                            </a>
+                          ))}
+                        </div>
                       )}
                       <ul className="space-y-1.5 pl-1">
                         {(proj?.bullets || [])
@@ -861,6 +882,22 @@ export default function ResumePreview({
   const [showHighlights, setShowHighlights] = useState(true);
   const [viewMode, setViewMode] = useState("split"); // "split" | "tailored" | "original"
 
+  // Responsive mobile detection to automatically show Tailored resume on mobile devices
+  const [isMobile, setIsMobile] = useState(() => {
+    return typeof window !== "undefined" ? window.innerWidth < 768 : false;
+  });
+
+  useEffect(() => {
+    const handleResize = () => {
+      setIsMobile(window.innerWidth < 768);
+    };
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
+
+  // On mobile devices, never force split/side-by-side: default to tailored while allowing toggle to original
+  const activeView = isMobile && viewMode === "split" ? "tailored" : viewMode;
+
   const scoreGain = Math.max(0, updatedScore - initialScore);
 
   const fallbackOriginal = useMemo(() => {
@@ -886,10 +923,6 @@ export default function ResumePreview({
       )
     ).length;
   }, [highlightTerms]);
-
-  const handlePrint = () => {
-    window.print();
-  };
 
   return (
     <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-md overflow-hidden transition-colors space-y-0">
@@ -920,29 +953,30 @@ export default function ResumePreview({
         <div className="flex flex-wrap items-center gap-2.5">
           {/* View Mode Buttons */}
           <div className="flex items-center p-1 rounded-xl bg-slate-200/70 dark:bg-slate-800 border border-slate-300 dark:border-slate-700">
+            {/* Side-by-Side: Hidden on mobile devices, available on tablet/desktop */}
             <button
               type="button"
               onClick={() => setViewMode("split")}
-              className={`flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition-all cursor-pointer ${
-                viewMode === "split"
+              className={`hidden md:flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition-all cursor-pointer ${
+                activeView === "split"
                   ? "bg-white dark:bg-slate-700 text-[#0F4C3A] dark:text-emerald-300 shadow-xs"
                   : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
               }`}
               title="View Original and Tailored Resumes Side-by-Side"
             >
               <Columns className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Side-by-Side</span>
+              <span>Side-by-Side</span>
             </button>
 
             <button
               type="button"
               onClick={() => setViewMode("tailored")}
               className={`flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition-all cursor-pointer ${
-                viewMode === "tailored"
+                activeView === "tailored"
                   ? "bg-white dark:bg-slate-700 text-[#0F4C3A] dark:text-emerald-300 shadow-xs"
                   : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
               }`}
-              title="View Only Tailored Version"
+              title="View Tailored ATS Version"
             >
               <FileText className="w-3.5 h-3.5" />
               <span>Tailored</span>
@@ -952,11 +986,11 @@ export default function ResumePreview({
               type="button"
               onClick={() => setViewMode("original")}
               className={`flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition-all cursor-pointer ${
-                viewMode === "original"
+                activeView === "original"
                   ? "bg-white dark:bg-slate-700 text-[#0F4C3A] dark:text-emerald-300 shadow-xs"
                   : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
               }`}
-              title="View Only Original Resume"
+              title="View Original Uploaded Resume"
             >
               <Layers className="w-3.5 h-3.5" />
               <span>Original</span>
@@ -976,17 +1010,6 @@ export default function ResumePreview({
           >
             <Sparkles className="w-3.5 h-3.5 text-[#0F4C3A] dark:text-emerald-400" />
             <span className="hidden sm:inline">{showHighlights ? "Highlights ON" : "Highlights OFF"}</span>
-          </button>
-
-          {/* Print button */}
-          <button
-            type="button"
-            onClick={handlePrint}
-            className="flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 transition-colors cursor-pointer"
-            title="Print or Save PDF via Browser"
-          >
-            <Printer className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Print</span>
           </button>
 
           {/* Hide button */}
@@ -1022,7 +1045,7 @@ export default function ResumePreview({
           </div>
         )}
 
-        {viewMode === "split" && (
+        {activeView === "split" && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
             {/* 1. Original Resume Sheet */}
             <div className="space-y-2">
@@ -1059,7 +1082,7 @@ export default function ResumePreview({
           </div>
         )}
 
-        {viewMode === "tailored" && (
+        {activeView === "tailored" && (
           <div className="max-w-3xl mx-auto">
             <ResumeCard
               title="Tailored ATS Version (Optimized Draft)"
@@ -1078,7 +1101,7 @@ export default function ResumePreview({
           </div>
         )}
 
-        {viewMode === "original" && (
+        {activeView === "original" && (
           <div className="max-w-3xl mx-auto">
             <ResumeCard
               title="Original Uploaded Resume"

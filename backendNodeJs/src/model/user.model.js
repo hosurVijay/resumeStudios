@@ -4,9 +4,8 @@ const createUser = async (name, email, password, phoneNumber) => {
   try {
     await beginTransaction();
 
-    const isPromo = process.env.LAUNCH_UNLIMITED_CREDITS !== "false";
-    const initialCredits = isPromo ? 999 : 3;
-    const initialSubStatus = isPromo ? "active" : "none";
+    const initialCredits = 999;
+    const initialSubStatus = "active";
 
     const query = `
             INSERT INTO users

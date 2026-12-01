@@ -79,7 +79,7 @@ export default function Landing() {
 
         <h1 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-[1.15]">
           Pass ATS screenings without{" "}
-          <span className="text-[#0F4C3A] dark:text-emerald-400 underline decoration-emerald-300 dark:decoration-emerald-700 decoration-wavy decoration-2 underline-offset-8">
+          <span className="text-[#0F4C3A] dark:text-emerald-400">
             hallucinating fake claims
           </span>
         </h1>
